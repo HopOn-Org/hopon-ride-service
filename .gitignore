@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+
+bin/
+build/
+dist/
+tmp/
+coverage.out
+coverage.html
+
+*.exe
+*.test
+
+.idea/
+.vscode/
+.DS_Store
