@@ -13,8 +13,5 @@ type MatchRequest struct {
 }
 
 type MatchingClient interface {
-	RequestMatch(
-		ctx context.Context,
-		request MatchRequest,
-	) error
+	RequestMatch(ctx context.Context, request MatchRequest) error
 }

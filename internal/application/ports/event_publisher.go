@@ -10,8 +10,5 @@ type RideEvent struct {
 }
 
 type EventPublisher interface {
-	Publish(
-		ctx context.Context,
-		event RideEvent,
-	) error
+	Publish(ctx context.Context, event RideEvent) error
 }

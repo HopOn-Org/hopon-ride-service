@@ -31,9 +31,7 @@ func (q Quote) IsExpired(now time.Time) bool {
 	return !now.Before(q.ExpiresAt)
 }
 
-func (q Quote) FareFor(
-	vehicleType string,
-) (QuoteFare, bool) {
+func (q Quote) FareFor(vehicleType string) (QuoteFare, bool) {
 	for _, fare := range q.Fares {
 		if fare.VehicleType == vehicleType {
 			return fare, true

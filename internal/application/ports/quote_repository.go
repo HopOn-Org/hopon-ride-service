@@ -7,13 +7,6 @@ import (
 )
 
 type QuoteRepository interface {
-	Create(
-		ctx context.Context,
-		quote domain.Quote,
-	) error
-
-	GetByID(
-		ctx context.Context,
-		id string,
-	) (domain.Quote, error)
+	Create(ctx context.Context, quote domain.Quote) error
+	GetByID(ctx context.Context, id string) (domain.Quote, error)
 }

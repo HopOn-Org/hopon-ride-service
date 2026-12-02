@@ -7,9 +7,5 @@ import (
 )
 
 type RouteProvider interface {
-	ComputeRoute(
-		ctx context.Context,
-		pickup domain.GeoPoint,
-		dropoff domain.GeoPoint,
-	) (domain.RouteInfo, error)
+	ComputeRoute(ctx context.Context, pickup domain.GeoPoint, dropoff domain.GeoPoint) (domain.RouteInfo, error)
 }
