@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"log/slog"
 	"net/http"
 
 	"hopon-ride-service/internal/adapters/inbound/http/dto"
@@ -11,6 +12,7 @@ import (
 
 type RideHandler struct {
 	Service *usecase.Service
+	Logger  *slog.Logger
 }
 
 func (h *RideHandler) Create(
@@ -113,13 +115,26 @@ func (h *RideHandler) Cancel(
 		return
 	}
 
-	ride, err := h.Service.CancelRide(
+	cancel := h.Service.CancelRide
+	if request.OnlySearching {
+		cancel = h.Service.CancelSearch
+	}
+	ride, err := cancel(
 		r.Context(),
 		r.PathValue("rideId"),
 		claims.UserID,
 		request.Reason,
 	)
 	if err != nil {
+		logger := h.Logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.ErrorContext(r.Context(), "Ride cancellation failed",
+			"ride_id", r.PathValue("rideId"),
+			"only_searching", request.OnlySearching,
+			"error", err,
+		)
 		writeError(w, err)
 		return
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
@@ -14,8 +15,9 @@ type contextKey string
 const claimsKey contextKey = "keycloak_claims"
 
 type Claims struct {
-	UserID string
-	Roles  map[string]bool
+	UserID    string
+	Roles     map[string]bool
+	ExpiresAt time.Time
 }
 
 type Auth struct {
@@ -95,6 +97,8 @@ func (a *Auth) RequireAuth(
 			UserID: sub,
 			Roles:  make(map[string]bool),
 		}
+		expires, _ := claims.GetExpirationTime()
+		userClaims.ExpiresAt = expires.Time
 
 		if realm, ok := claims["realm_access"].(map[string]any); ok {
 			if roles, ok := realm["roles"].([]any); ok {

@@ -55,6 +55,11 @@ func NewRouter(
 
 	// Passenger quote APIs
 	mux.Handle(
+		"GET /api/v1/rides/live/{rideId}",
+		passenger(http.HandlerFunc(h.Rides.Live)),
+	)
+
+	mux.Handle(
 		"POST /api/v1/rides/quote",
 		passenger(http.HandlerFunc(h.Quotes.Create)),
 	)

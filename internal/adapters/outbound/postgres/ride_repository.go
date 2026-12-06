@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -317,7 +318,7 @@ func (r *RideRepository) Transition(
 
 	tx, err := r.DB.Begin(ctx)
 	if err != nil {
-		return domain.Ride{}, err
+		return domain.Ride{}, fmt.Errorf("begin ride transition: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
@@ -329,19 +330,19 @@ func (r *RideRepository) Transition(
 	tag, err := tx.Exec(ctx, `
 		UPDATE rides
 		SET
-			status = $3,
+			status = $3::varchar,
 			version = version + 1,
 			arrived_at = CASE
-				WHEN $3 = 'DRIVER_ARRIVED'
+				WHEN $3::varchar = 'DRIVER_ARRIVED'
 				THEN NOW() ELSE arrived_at END,
 			started_at = CASE
-				WHEN $3 = 'IN_PROGRESS'
+				WHEN $3::varchar = 'IN_PROGRESS'
 				THEN NOW() ELSE started_at END,
 			completed_at = CASE
-				WHEN $3 = 'COMPLETED'
+				WHEN $3::varchar = 'COMPLETED'
 				THEN NOW() ELSE completed_at END,
 			cancelled_at = CASE
-				WHEN $3 = 'CANCELLED'
+				WHEN $3::varchar = 'CANCELLED'
 				THEN NOW() ELSE cancelled_at END,
 			cancellation_reason = COALESCE(
 				$4, cancellation_reason
@@ -358,7 +359,7 @@ func (r *RideRepository) Transition(
 		finalCents,
 	)
 	if err != nil {
-		return domain.Ride{}, err
+		return domain.Ride{}, fmt.Errorf("update ride status: %w", err)
 	}
 
 	if tag.RowsAffected() != 1 {
@@ -372,14 +373,18 @@ func (r *RideRepository) Transition(
 		VALUES ($1,$2,$3,$4)
 	`, rideID, string(expected), string(next), actorID)
 	if err != nil {
-		return domain.Ride{}, err
+		return domain.Ride{}, fmt.Errorf("insert ride status history: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return domain.Ride{}, err
+		return domain.Ride{}, fmt.Errorf("commit ride transition: %w", err)
 	}
 
-	return r.GetByID(ctx, rideID)
+	ride, err := r.GetByID(ctx, rideID)
+	if err != nil {
+		return domain.Ride{}, fmt.Errorf("read ride after committed transition: %w", err)
+	}
+	return ride, nil
 }
 
 var _ = time.Time{}

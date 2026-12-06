@@ -108,6 +108,7 @@ func main() {
 			},
 			Rides: &handlers.RideHandler{
 				Service: service,
+				Logger:  appLogger,
 			},
 			Drivers: &handlers.DriverHandler{
 				Service: service,

@@ -13,6 +13,16 @@ func (s *Service) CancelRide(
 	passengerID string,
 	reason string,
 ) (domain.Ride, error) {
+	return s.cancelRide(ctx, rideID, passengerID, reason, false)
+}
+
+// CancelSearch never cancels an already assigned ride, even if assignment races
+// with the passenger's request. Transition compares the saved status atomically.
+func (s *Service) CancelSearch(ctx context.Context, rideID, passengerID, reason string) (domain.Ride, error) {
+	return s.cancelRide(ctx, rideID, passengerID, reason, true)
+}
+
+func (s *Service) cancelRide(ctx context.Context, rideID, passengerID, reason string, onlySearching bool) (domain.Ride, error) {
 	ride, err := s.Rides.GetByID(ctx, rideID)
 	if err != nil {
 		return domain.Ride{}, err
@@ -20,6 +30,12 @@ func (s *Service) CancelRide(
 
 	if !ride.BelongsToPassenger(passengerID) {
 		return domain.Ride{}, domain.ErrForbidden
+	}
+	if ride.Status == domain.RideCancelled {
+		return ride, nil
+	}
+	if onlySearching && ride.Status != domain.RideSearching && ride.Status != domain.RideRequested {
+		return domain.Ride{}, domain.ErrInvalidTransition
 	}
 
 	if !ride.CanBeCancelled() {

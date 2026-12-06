@@ -1,0 +1,15 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+gha-creds-*.json
+
+bin/
+build/
+tmp/
+tests/
+
+*.exe
+coverage.out
+README.md

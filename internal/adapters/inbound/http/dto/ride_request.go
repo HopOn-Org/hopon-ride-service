@@ -9,7 +9,8 @@ type CreateRideRequest struct {
 }
 
 type CancelRideRequest struct {
-	Reason string `json:"reason"`
+	Reason        string `json:"reason"`
+	OnlySearching bool   `json:"only_searching"`
 }
 
 type AssignDriverRequest struct {
