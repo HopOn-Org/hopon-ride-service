@@ -2,7 +2,9 @@ package usecase
 
 import (
 	"context"
+	"hopon-ride-service/internal/application/ports"
 	"strings"
+	"time"
 
 	"hopon-ride-service/internal/domain"
 )
@@ -32,6 +34,7 @@ func (s *Service) cancelRide(ctx context.Context, rideID, passengerID, reason st
 		return domain.Ride{}, domain.ErrForbidden
 	}
 	if ride.Status == domain.RideCancelled {
+		s.notifyMatchingCancellation(ctx, rideID)
 		return ride, nil
 	}
 	if onlySearching && ride.Status != domain.RideSearching && ride.Status != domain.RideRequested {
@@ -48,7 +51,7 @@ func (s *Service) cancelRide(ctx context.Context, rideID, passengerID, reason st
 		return domain.Ride{}, domain.ErrInvalidInput
 	}
 
-	return s.Rides.Transition(
+	cancelled, err := s.Rides.Transition(
 		ctx,
 		rideID,
 		ride.Status,
@@ -57,4 +60,17 @@ func (s *Service) cancelRide(ctx context.Context, rideID, passengerID, reason st
 		&reason,
 		nil,
 	)
+	if err != nil {
+		return domain.Ride{}, err
+	}
+	s.notifyMatchingCancellation(ctx, rideID)
+	return cancelled, nil
+}
+
+func (s *Service) notifyMatchingCancellation(ctx context.Context, id string) {
+	if notifier, ok := s.Matching.(ports.MatchCancellationClient); ok {
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		_ = notifier.CancelMatch(c, id)
+	}
 }

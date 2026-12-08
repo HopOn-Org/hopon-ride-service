@@ -28,8 +28,11 @@ type Config struct {
 	QuoteTTL time.Duration
 	Currency string
 
-	MatchingServiceURL   string
-	MatchingServiceToken string
+	MatchingServiceURL      string
+	MatchingServiceToken    string
+	KeycloakTokenURL        string
+	RideServiceClientID     string
+	RideServiceClientSecret string
 
 	LogLevel string
 }
@@ -126,6 +129,9 @@ func Load() (Config, error) {
 
 		LogLevel: getEnv("LOG_LEVEL", "info"),
 	}
+	if err := configureMatchingAuth(&cfg); err != nil {
+		return Config{}, err
+	}
 
 	if cfg.GoogleMapsAPIKey == "" {
 		return Config{}, fmt.Errorf(
@@ -134,6 +140,16 @@ func Load() (Config, error) {
 	}
 
 	return cfg, nil
+}
+
+func configureMatchingAuth(cfg *Config) error {
+	cfg.KeycloakTokenURL = getEnv("KEYCLOAK_TOKEN_URL", strings.TrimRight(cfg.KeycloakIssuer, "/")+"/protocol/openid-connect/token")
+	cfg.RideServiceClientID = getEnv("RIDE_SERVICE_CLIENT_ID", "hopon-ride-service")
+	cfg.RideServiceClientSecret = os.Getenv("RIDE_SERVICE_CLIENT_SECRET")
+	if strings.TrimSpace(cfg.MatchingServiceURL) != "" && strings.TrimSpace(cfg.RideServiceClientSecret) == "" {
+		return fmt.Errorf("RIDE_SERVICE_CLIENT_SECRET is required when MATCHING_SERVICE_URL is set; use the Keycloak %s client secret (MATCHING_SERVICE_TOKEN is no longer used)", cfg.RideServiceClientID)
+	}
+	return nil
 }
 
 func loadDatabaseURL() (string, error) {

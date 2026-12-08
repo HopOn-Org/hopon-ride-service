@@ -15,3 +15,8 @@ type MatchRequest struct {
 type MatchingClient interface {
 	RequestMatch(ctx context.Context, request MatchRequest) error
 }
+
+// MatchCancellationClient is optional for existing matching adapters.
+type MatchCancellationClient interface {
+	CancelMatch(context.Context, string) error
+}

@@ -58,9 +58,22 @@ func (s *Service) MarkNoDriver(ctx context.Context, rideID string) (domain.Ride,
 		return domain.Ride{}, err
 	}
 
+	if ride.Status == domain.RideNoDriverFound {
+		return ride, nil
+	}
 	if !ride.Status.CanTransitionTo(domain.RideNoDriverFound) {
 		return domain.Ride{}, domain.ErrInvalidTransition
 	}
 
-	return s.Rides.Transition(ctx, rideID, ride.Status, domain.RideNoDriverFound, "matching-service", nil, nil)
+	result, err := s.Rides.Transition(ctx, rideID, ride.Status, domain.RideNoDriverFound, "matching-service", nil, nil)
+	if errors.Is(err, domain.ErrConflict) {
+		latest, e := s.Rides.GetByID(ctx, rideID)
+		if e != nil {
+			return domain.Ride{}, e
+		}
+		if latest.Status == domain.RideNoDriverFound {
+			return latest, nil
+		}
+	}
+	return result, err
 }

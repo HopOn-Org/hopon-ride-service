@@ -142,5 +142,7 @@ func NewRouter(
 		internal(http.HandlerFunc(h.Internal.NoDriver)),
 	)
 
+	mux.Handle("GET /internal/v1/rides/{rideId}/dispatch-state", internal(http.HandlerFunc(h.Internal.DispatchState)))
+
 	return mux
 }

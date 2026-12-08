@@ -80,10 +80,7 @@ func main() {
 	var matchingClient ports.MatchingClient
 
 	if cfg.MatchingServiceURL != "" {
-		matchingClient = matching.NewClient(
-			cfg.MatchingServiceURL,
-			cfg.MatchingServiceToken,
-		)
+		matchingClient = matching.NewServiceClient(cfg.MatchingServiceURL, cfg.KeycloakTokenURL, cfg.RideServiceClientID, cfg.RideServiceClientSecret)
 	}
 
 	eventPublisher := messaging.NewLogPublisher(
