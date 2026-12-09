@@ -2,17 +2,19 @@ package http
 
 import (
 	"net/http"
+	"strings"
 
 	"hopon-ride-service/internal/adapters/inbound/http/handlers"
 	"hopon-ride-service/internal/adapters/inbound/http/middleware"
 )
 
 type Handlers struct {
-	Quotes   *handlers.QuoteHandler
-	Rides    *handlers.RideHandler
-	Drivers  *handlers.DriverHandler
-	Admin    *handlers.AdminHandler
-	Internal *handlers.InternalHandler
+	RideTracking *handlers.RideTrackingHandler
+	Quotes       *handlers.QuoteHandler
+	Rides        *handlers.RideHandler
+	Drivers      *handlers.DriverHandler
+	Admin        *handlers.AdminHandler
+	Internal     *handlers.InternalHandler
 }
 
 func NewRouter(
@@ -54,6 +56,13 @@ func NewRouter(
 	)
 
 	// Passenger quote APIs
+	mux.Handle("GET /api/v1/rides/{rideId}/tracking/ws", passenger(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.RideTracking == nil {
+			http.Error(w, "Tracking unavailable", 503)
+			return
+		}
+		h.RideTracking.ServeHTTP(w, r)
+	})))
 	mux.Handle(
 		"GET /api/v1/rides/live/{rideId}",
 		passenger(http.HandlerFunc(h.Rides.Live)),
@@ -90,6 +99,7 @@ func NewRouter(
 	)
 
 	// Driver APIs
+	mux.Handle("GET /api/v1/driver/rides/{rideId}", driver(http.HandlerFunc(h.Drivers.Get)))
 	mux.Handle(
 		"GET /api/v1/driver/rides/active",
 		driver(http.HandlerFunc(h.Drivers.Active)),
@@ -144,5 +154,18 @@ func NewRouter(
 
 	mux.Handle("GET /internal/v1/rides/{rideId}/dispatch-state", internal(http.HandlerFunc(h.Internal.DispatchState)))
 
-	return mux
+	// ServeMux considers /{rideId}/ws ambiguous with /live/{rideId} and
+	// /quote/{quoteId}. Route the alias separately while preserving both APIs.
+	ws := passenger(http.HandlerFunc(h.Rides.WebSocket))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/rides/") {
+			id, tail, found := strings.Cut(strings.TrimPrefix(r.URL.Path, "/api/v1/rides/"), "/")
+			if found && tail == "ws" && id != "" && id != "live" && id != "quote" {
+				r.SetPathValue("rideId", id)
+				ws.ServeHTTP(w, r)
+				return
+			}
+		}
+		mux.ServeHTTP(w, r)
+	})
 }

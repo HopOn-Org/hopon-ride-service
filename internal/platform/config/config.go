@@ -13,6 +13,8 @@ import (
 )
 
 type Config struct {
+	Tracking    TrackingConfig
+	RideEvents  RideEventsConfig
 	Environment string
 	Port        string
 
@@ -25,10 +27,12 @@ type Config struct {
 	GoogleMapsAPIKey    string
 	GoogleRoutesTimeout time.Duration
 
-	QuoteTTL time.Duration
-	Currency string
+	QuoteTTL              time.Duration
+	MatchingSearchTimeout time.Duration
+	Currency              string
 
 	MatchingServiceURL      string
+	IdentityServiceURL      string
 	MatchingServiceToken    string
 	KeycloakTokenURL        string
 	RideServiceClientID     string
@@ -123,11 +127,16 @@ func Load() (Config, error) {
 		MatchingServiceURL: os.Getenv(
 			"MATCHING_SERVICE_URL",
 		),
+		IdentityServiceURL: getEnv("IDENTITY_SERVICE_URL", "https://hopon-identity-service-183823945736.asia-south1.run.app"),
 		MatchingServiceToken: os.Getenv(
 			"MATCHING_SERVICE_TOKEN",
 		),
 
 		LogLevel: getEnv("LOG_LEVEL", "info"),
+	}
+	cfg.MatchingSearchTimeout, err = parseDuration("MATCHING_SEARCH_TIMEOUT", 90*time.Second)
+	if err != nil {
+		return Config{}, err
 	}
 	if err := configureMatchingAuth(&cfg); err != nil {
 		return Config{}, err
@@ -137,6 +146,14 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf(
 			"GOOGLE_MAPS_API_KEY is required",
 		)
+	}
+	cfg.RideEvents, err = loadRideEvents()
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.Tracking, err = loadTracking()
+	if err != nil {
+		return Config{}, err
 	}
 
 	return cfg, nil

@@ -87,6 +87,9 @@ func writeError(
 	case errors.Is(err, domain.ErrRouteUnavailable):
 		status = http.StatusServiceUnavailable
 		code = "ROUTE_UNAVAILABLE"
+	case errors.Is(err, domain.ErrIdentityUnavailable):
+		status = http.StatusServiceUnavailable
+		code = "DRIVER_IDENTITY_UNAVAILABLE"
 	}
 
 	writeJSON(w, status, map[string]any{

@@ -16,7 +16,7 @@ func TestRouterRegistersAllRoutes(t *testing.T) {
 		Drivers: &handlers.DriverHandler{}, Admin: &handlers.AdminHandler{},
 		Internal: &handlers.InternalHandler{},
 	}, &middleware.Auth{})
-	for _, path := range []string{"/api/v1/rides/live/ride-1", "/api/v1/rides/quote/quote-1"} {
+	for _, path := range []string{"/api/v1/rides/live/ride-1", "/api/v1/rides/quote/quote-1", "/api/v1/rides/ride-1/ws", "/api/v1/rides/ride-1/tracking/ws", "/internal/v1/rides/ride-1/dispatch-state"} {
 		t.Run(path, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))

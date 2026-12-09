@@ -1,4 +1,4 @@
-FROM golang:1.24-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 WORKDIR /app
 
@@ -7,10 +7,12 @@ RUN go mod download
 
 COPY . .
 
+ARG APP_TARGET=api
+
 RUN CGO_ENABLED=0 GOOS=linux \
     go build -trimpath \
     -ldflags="-s -w" \
-    -o /ride-api ./cmd/api
+    -o /ride-api ./cmd/${APP_TARGET}
 
 FROM alpine:3.22
 

@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"github.com/google/uuid"
 	"hopon-ride-service/internal/domain"
 )
 
@@ -20,6 +21,14 @@ func samePersistedAssignment(ride domain.Ride, driverID, vehicleID string) bool 
 }
 
 func (s *Service) AssignDriver(ctx context.Context, rideID, driverID, vehicleID string) (domain.Ride, error) {
+	ids := []*string{&rideID, &driverID, &vehicleID}
+	for _, id := range ids {
+		parsed, err := uuid.Parse(*id)
+		if err != nil || parsed == uuid.Nil {
+			return domain.Ride{}, domain.ErrInvalidInput
+		}
+		*id = parsed.String()
+	}
 	ride, err := s.Rides.GetByID(ctx, rideID)
 	if err != nil {
 		return domain.Ride{}, err

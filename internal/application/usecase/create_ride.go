@@ -2,10 +2,11 @@ package usecase
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
-	"hopon-ride-service/internal/application/ports"
 	"hopon-ride-service/internal/domain"
 
 	"github.com/google/uuid"
@@ -18,6 +19,12 @@ func (s *Service) CreateRide(
 	vehicleType string,
 	paymentMethod domain.PaymentMethod,
 ) (domain.Ride, error) {
+	passengerUUID, passengerErr := uuid.Parse(passengerID)
+	quoteUUID, quoteErr := uuid.Parse(quoteID)
+	if passengerErr != nil || quoteErr != nil || passengerUUID == uuid.Nil || quoteUUID == uuid.Nil {
+		return domain.Ride{}, domain.ErrInvalidInput
+	}
+	passengerID, quoteID = passengerUUID.String(), quoteUUID.String()
 	if paymentMethod != domain.PaymentCash {
 		return domain.Ride{}, domain.ErrInvalidInput
 	}
@@ -25,6 +32,20 @@ func (s *Service) CreateRide(
 	vehicleType = strings.ToUpper(
 		strings.TrimSpace(vehicleType),
 	)
+	checkExisting := func(existing domain.Ride) (domain.Ride, error) {
+		if existing.PassengerID != passengerID {
+			return domain.Ride{}, domain.ErrNotFound
+		}
+		if existing.VehicleType != vehicleType || existing.PaymentMethod != paymentMethod {
+			return domain.Ride{}, domain.ErrQuoteUsed
+		}
+		return existing, nil
+	}
+	if existing, err := s.Rides.GetByQuoteID(ctx, quoteID); err == nil {
+		return checkExisting(existing)
+	} else if !errors.Is(err, domain.ErrNotFound) {
+		return domain.Ride{}, err
+	}
 
 	quote, err := s.GetQuote(
 		ctx,
@@ -59,19 +80,27 @@ func (s *Service) CreateRide(
 		Version:            1,
 	}
 
-	if err := s.Rides.Create(ctx, ride); err != nil {
+	payload, err := json.Marshal(domain.DispatchPayload{
+		RideID: ride.ID, VehicleType: ride.VehicleType,
+		Pickup: ride.Pickup, Dropoff: ride.Dropoff,
+	})
+	if err != nil {
 		return domain.Ride{}, err
 	}
-
-	if s.Matching != nil {
-		_ = s.Matching.RequestMatch(
-			ctx,
-			ports.MatchRequest{
-				RideID:      ride.ID,
-				Pickup:      ride.Pickup,
-				VehicleType: vehicleType,
-			},
-		)
+	event := domain.OutboxEvent{
+		ID: uuid.NewString(), RideID: ride.ID,
+		EventType: domain.RideDispatchRequested, Payload: payload,
+		Status: domain.OutboxPending, NextAttemptAt: now, CreatedAt: now,
+	}
+	if err := s.Rides.CreateWithDispatch(ctx, ride, event); err != nil {
+		if errors.Is(err, domain.ErrQuoteUsed) || errors.Is(err, domain.ErrActiveRideExists) {
+			if existing, lookupErr := s.Rides.GetByQuoteID(ctx, quoteID); lookupErr == nil {
+				return checkExisting(existing)
+			} else if !errors.Is(lookupErr, domain.ErrNotFound) {
+				return domain.Ride{}, lookupErr
+			}
+		}
+		return domain.Ride{}, err
 	}
 
 	return ride, nil

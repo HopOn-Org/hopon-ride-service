@@ -2,8 +2,10 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,11 +16,12 @@ import (
 )
 
 type RideRepository struct {
-	DB *pgxpool.Pool
+	DB            *pgxpool.Pool
+	SearchTimeout time.Duration
 }
 
 func NewRideRepository(db *pgxpool.Pool) *RideRepository {
-	return &RideRepository{DB: db}
+	return &RideRepository{DB: db, SearchTimeout: 90 * time.Second}
 }
 
 const rideColumns = `
@@ -82,10 +85,14 @@ func scanRide(row pgx.Row) (domain.Ride, error) {
 	return ride, nil
 }
 
-func (r *RideRepository) Create(
+func (r *RideRepository) CreateWithDispatch(
 	ctx context.Context,
 	ride domain.Ride,
+	event domain.OutboxEvent,
 ) error {
+	if err := validateDispatchEvent(ride, event); err != nil {
+		return err
+	}
 	tx, err := r.DB.Begin(ctx)
 	if err != nil {
 		return err
@@ -142,6 +149,9 @@ func (r *RideRepository) Create(
 		return err
 	}
 
+	if err := insertOutboxEvent(ctx, tx, event); err != nil {
+		return fmt.Errorf("insert ride dispatch event: %w", err)
+	}
 	return tx.Commit(ctx)
 }
 
@@ -275,7 +285,8 @@ func (r *RideRepository) AssignDriver(
 		WHERE id = $1
 		  AND status = 'SEARCHING'
 		  AND driver_id IS NULL
-	`, rideID, driverID, vehicleID)
+		  AND requested_at > NOW() - ($4::bigint * INTERVAL '1 millisecond')
+	`, rideID, driverID, vehicleID, r.SearchTimeout.Milliseconds())
 	if err != nil {
 		return domain.Ride{}, mapRideDBError(err)
 	}
@@ -376,6 +387,17 @@ func (r *RideRepository) Transition(
 		return domain.Ride{}, fmt.Errorf("insert ride status history: %w", err)
 	}
 
+	if next == domain.RideCancelled || next == domain.RideNoDriverFound {
+		payload, err := json.Marshal(map[string]string{"ride_id": rideID, "reason": string(next)})
+		if err != nil {
+			return domain.Ride{}, err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO ride_outbox_events (id,ride_id,event_type,payload)
+		VALUES ($1,$2,$3,$4) ON CONFLICT (ride_id,event_type) DO NOTHING`, uuid.NewString(), rideID, domain.RideDispatchCancelled, payload)
+		if err != nil {
+			return domain.Ride{}, fmt.Errorf("queue matching cancellation: %w", err)
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.Ride{}, fmt.Errorf("commit ride transition: %w", err)
 	}

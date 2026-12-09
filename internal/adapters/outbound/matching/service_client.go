@@ -18,6 +18,16 @@ import (
 
 var ErrMatchingHTTP = errors.New("ride assignment HTTP request failed")
 
+// HTTPError exposes retry policy without retaining response bodies or secrets.
+type HTTPError struct{ StatusCode int }
+
+func (e *HTTPError) Error() string   { return fmt.Sprintf("matching upstream HTTP %d", e.StatusCode) }
+func (e *HTTPError) Unwrap() error   { return ErrMatchingHTTP }
+func (e *HTTPError) HTTPStatus() int { return e.StatusCode }
+func (e *HTTPError) Temporary() bool {
+	return e.StatusCode == 408 || e.StatusCode == 429 || e.StatusCode >= 500
+}
+
 type ServiceClient struct {
 	BaseURL, TokenURL, ClientID, ClientSecret string
 	HTTP                                      *http.Client
@@ -76,7 +86,7 @@ func (c *ServiceClient) token(ctx context.Context) (string, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("token endpoint HTTP %d: %w", resp.StatusCode, ErrMatchingHTTP)
+		return "", &HTTPError{StatusCode: resp.StatusCode}
 	}
 	var data struct {
 		AccessToken string `json:"access_token"`
@@ -139,8 +149,8 @@ func (c *ServiceClient) send(ctx context.Context, id, path string, body any) err
 			c.mu.Unlock()
 			continue
 		}
-		if resp.StatusCode != 200 && resp.StatusCode != 202 && resp.StatusCode != 204 {
-			return fmt.Errorf("matching HTTP %d: %w", resp.StatusCode, ErrMatchingHTTP)
+		if resp.StatusCode != 200 && resp.StatusCode != 201 && resp.StatusCode != 202 && resp.StatusCode != 204 {
+			return &HTTPError{StatusCode: resp.StatusCode}
 		}
 		return nil
 	}

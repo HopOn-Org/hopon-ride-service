@@ -1,0 +1,10 @@
+DROP INDEX idx_rides_searching_timeout;
+DROP INDEX idx_ride_outbox_dead;
+DROP INDEX idx_ride_outbox_expired_leases;
+DROP INDEX idx_ride_outbox_pending;
+ALTER TABLE ride_outbox_events DROP CONSTRAINT ride_outbox_events_status_check;
+UPDATE ride_outbox_events SET status = 'FAILED' WHERE status = 'DEAD';
+UPDATE ride_outbox_events SET status = 'PENDING', locked_until = NULL WHERE status = 'PROCESSING';
+ALTER TABLE ride_outbox_events DROP COLUMN lock_token;
+ALTER TABLE ride_outbox_events ADD CONSTRAINT ride_outbox_events_status_check CHECK (status IN ('PENDING', 'PROCESSING', 'DELIVERED', 'FAILED'));
+CREATE INDEX idx_ride_outbox_pending ON ride_outbox_events(next_attempt_at) WHERE status IN ('PENDING', 'FAILED');

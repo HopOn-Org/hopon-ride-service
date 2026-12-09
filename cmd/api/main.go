@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -15,9 +16,11 @@ import (
 	"hopon-ride-service/internal/adapters/inbound/http/middleware"
 
 	"hopon-ride-service/internal/adapters/outbound/googlemaps"
+	"hopon-ride-service/internal/adapters/outbound/identity"
 	"hopon-ride-service/internal/adapters/outbound/matching"
 	"hopon-ride-service/internal/adapters/outbound/messaging"
 	"hopon-ride-service/internal/adapters/outbound/postgres"
+	redisadapter "hopon-ride-service/internal/adapters/outbound/redis"
 
 	"hopon-ride-service/internal/application/ports"
 	"hopon-ride-service/internal/application/usecase"
@@ -54,6 +57,13 @@ func main() {
 		os.Exit(1)
 	}
 	defer db.Close()
+	redisClient, err := redisadapter.NewClient(ctx, cfg.RideEvents.RedisURL)
+	if err != nil {
+		appLogger.Error("Redis initialization failed")
+		os.Exit(1)
+	}
+	defer redisClient.Close()
+	rideEventBus := redisadapter.NewRideEventBus(redisClient)
 
 	auth, err := middleware.NewAuth(
 		cfg.KeycloakJWKSURL,
@@ -69,6 +79,7 @@ func main() {
 	}
 
 	rideRepo := postgres.NewRideRepository(db)
+	rideRepo.SearchTimeout = cfg.MatchingSearchTimeout
 	quoteRepo := postgres.NewQuoteRepository(db)
 	pricingRepo := postgres.NewPricingRepository(db)
 
@@ -100,15 +111,23 @@ func main() {
 
 	router := httpadapter.NewRouter(
 		httpadapter.Handlers{
+			RideTracking: &handlers.RideTrackingHandler{
+				Tracking: usecase.NewRideTrackingService(rideRepo, redisadapter.NewDriverTrackingSource(redisClient), googlemaps.NewTrackingETAClient(cfg.GoogleMapsAPIKey, cfg.Tracking.RoutesTimeout), cfg.Tracking.GPSMaxAge),
+				Events:   rideEventBus, AllowedOrigins: cfg.RideEvents.AllowedOrigins, ETAInterval: cfg.Tracking.ETAInterval, RoutesTimeout: cfg.Tracking.RoutesTimeout, SyncInterval: cfg.Tracking.SyncInterval,
+			},
 			Quotes: &handlers.QuoteHandler{
 				Service: service,
 			},
 			Rides: &handlers.RideHandler{
-				Service: service,
-				Logger:  appLogger,
+				Service:          service,
+				Logger:           appLogger,
+				RideEvents:       rideEventBus,
+				AllowedOrigins:   cfg.RideEvents.AllowedOrigins,
+				LiveSyncInterval: cfg.RideEvents.SyncInterval,
 			},
 			Drivers: &handlers.DriverHandler{
-				Service: service,
+				Service:  service,
+				Identity: identity.NewDriverIdentityClient(cfg.IdentityServiceURL),
 			},
 			Admin: &handlers.AdminHandler{
 				Service: service,
@@ -125,6 +144,7 @@ func main() {
 	)
 
 	server := &http.Server{
+		BaseContext:       func(net.Listener) context.Context { return ctx },
 		Addr:              ":" + cfg.Port,
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,

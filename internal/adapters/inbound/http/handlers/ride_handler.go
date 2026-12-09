@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"hopon-ride-service/internal/application/ports"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"hopon-ride-service/internal/adapters/inbound/http/dto"
 	"hopon-ride-service/internal/adapters/inbound/http/middleware"
@@ -11,8 +13,11 @@ import (
 )
 
 type RideHandler struct {
-	Service *usecase.Service
-	Logger  *slog.Logger
+	Service          *usecase.Service
+	Logger           *slog.Logger
+	RideEvents       ports.RideEventSubscriber
+	AllowedOrigins   map[string]bool
+	LiveSyncInterval time.Duration
 }
 
 func (h *RideHandler) Create(

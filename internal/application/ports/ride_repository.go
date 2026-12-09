@@ -7,7 +7,8 @@ import (
 )
 
 type RideRepository interface {
-	Create(ctx context.Context, ride domain.Ride) error
+	// CreateWithDispatch commits the ride, initial history and dispatch event atomically.
+	CreateWithDispatch(ctx context.Context, ride domain.Ride, event domain.OutboxEvent) error
 	GetByID(ctx context.Context, id string) (domain.Ride, error)
 	GetByQuoteID(ctx context.Context, quoteID string) (domain.Ride, error)
 	ListByPassenger(ctx context.Context, passengerID string, limit int) ([]domain.Ride, error)

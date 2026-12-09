@@ -23,7 +23,7 @@ func (n *cancellationNotifier) CancelMatch(ctx context.Context, _ string) error 
 	}
 	return errors.New("network unavailable")
 }
-func TestDispatchCancellationAfterCommitAndIdempotentRetry(t *testing.T) {
+func TestCancellationDoesNotCallMatchingDirectly(t *testing.T) {
 	r := &cancelRepository{ride: domain.Ride{ID: "ride", PassengerID: "owner", Status: domain.RideSearching}}
 	n := &cancellationNotifier{repo: r}
 	s := &Service{Rides: r, Matching: n}
@@ -33,15 +33,15 @@ func TestDispatchCancellationAfterCommitAndIdempotentRetry(t *testing.T) {
 			t.Fatal("notification failure rolled back cancellation", e)
 		}
 	}
-	if n.calls != 2 || n.beforeCommit {
-		t.Fatal("notification not after commit")
+	if n.calls != 0 {
+		t.Fatal("cancellation must be delivered through outbox")
 	}
 	r.ride.Status = domain.RideSearching
 	r.conflict = true
 	if _, e := s.CancelSearch(context.Background(), "ride", "owner", "cancel"); !errors.Is(e, domain.ErrConflict) {
 		t.Fatal(e)
 	}
-	if n.calls != 2 {
+	if n.calls != 0 {
 		t.Fatal("failed transaction notified matching")
 	}
 }
